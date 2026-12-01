@@ -70,7 +70,10 @@ function setTabs(active) {
   const tabs = document.getElementById('tabs');
   tabs.hidden = !active;
   document.body.classList.toggle('no-tabs', !active);
-  for (const a of tabs.querySelectorAll('a')) a.classList.toggle('active', a.dataset.tab === active);
+  for (const a of tabs.querySelectorAll('a')) {
+    a.classList.toggle('active', a.dataset.tab === active);
+    if (a.dataset.tab === active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
 }
 
 function yearProgress() {
