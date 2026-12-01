@@ -232,9 +232,9 @@ function gridFor(card, onTap) {
   );
 }
 
-function cardHeader(card, title) {
+function cardHeader(card, title, extra) {
   return h('div.card-head',
-    h('div', h('h1', title)),
+    h('div', h('h1', title), extra),
     h('div.stats', h('b', `${card.stats.completed}`), ' / 24 goals', h('br'), plural(card.stats.bingos, 'bingo'))
   );
 }
@@ -263,7 +263,7 @@ function drawMyCard(card, previous) {
   const goalsSet = card.squares.filter((s) => s.text).length;
   render(
     cardSwitcher(card),
-    cardHeader(card, mine ? 'My card' : `${card.displayName}’s card`),
+    cardHeader(card, mine ? 'My card' : `${card.displayName}’s card`, shuffleButton(card, goalsSet)),
     h('div.bar.big', { style: 'margin-bottom:14px' }, h('div', { style: `width:${(card.stats.completed / 24) * 100}%` })),
     goalsSet < 24
       ? h('div.banner', goalsSet === 0
@@ -274,21 +274,23 @@ function drawMyCard(card, previous) {
     h('div.legend',
       h('span', h('i', { style: 'background:var(--green-soft);border:1px solid #9fd2b3' }), 'Done'),
       h('span', h('i', { style: 'background:var(--gold-soft)' }), 'In progress'),
-      h('span', h('i', { style: 'border:2px solid var(--gold)' }), 'Bingo line')),
-    goalsSet > 1
-      ? h('button.btn.secondary', { type: 'button', onclick: async (e) => {
-          if (card.stats.completed > 0 && !confirm('Shuffle the goals into new squares? Progress stays with each goal, but your bingo lines may change.')) return;
-          const btn = e.currentTarget;
-          btn.disabled = true;
-          try {
-            const { card: next } = await api(`/cards/${card.userId}/shuffle`, {});
-            drawMyCard(next, card);
-            toast('Card shuffled 🔀');
-          } catch (err) { toast(err.message); btn.disabled = false; }
-        } }, '🔀 Randomize squares')
-      : null
+      h('span', h('i', { style: 'border:2px solid var(--gold)' }), 'Bingo line'))
   );
   if (previous && card.stats.bingos > previous.stats.bingos) toast('🎉 BINGO! 🎉', true);
+}
+
+function shuffleButton(card, goalsSet) {
+  return h('button.btn.secondary.small.shuffle', { type: 'button', onclick: async (e) => {
+    if (goalsSet < 2) { toast('Add at least 2 goals, then you can randomize them.'); return; }
+    if (card.stats.completed > 0 && !confirm('Shuffle the goals into new squares? Progress stays with each goal, but your bingo lines may change.')) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const { card: next } = await api(`/cards/${card.userId}/shuffle`, {});
+      drawMyCard(next, card);
+      toast('Card shuffled 🔀');
+    } catch (err) { toast(err.message); btn.disabled = false; }
+  } }, '🔀 Randomize');
 }
 
 function closeSheet() {
