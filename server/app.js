@@ -5,7 +5,7 @@ const { openDb } = require('./db');
 const mailer = require('./mailer');
 const { makeLimiter } = require('./limits');
 
-function createApp({ db = openDb(), sendResetEmail = mailer.sendResetEmail, rateLimits = true } = {}) {
+function createApp({ db = openDb(), sendResetEmail = mailer.sendResetEmail, rateLimits = true, now = () => Date.now() } = {}) {
   const app = express();
   app.set('trust proxy', 1); // behind Caddy
   app.disable('x-powered-by');
@@ -68,7 +68,7 @@ function createApp({ db = openDb(), sendResetEmail = mailer.sendResetEmail, rate
     next();
   });
 
-  const ctx = { db, sendResetEmail, rateLimits };
+  const ctx = { db, sendResetEmail, rateLimits, now };
   app.use('/api', require('./routes/auth')(ctx));
   app.use('/api', require('./routes/groups')(ctx));
   app.use('/api', require('./routes/cards')(ctx));

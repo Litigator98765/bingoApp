@@ -340,7 +340,7 @@ test('migration keeps existing data from the old users table', () => {
 });
 
 test('shuffle moves goals around but keeps each goal with its progress', async () => {
-  const { app } = setup();
+  const app = createApp({ db: openDb(':memory:'), rateLimits: false, sendResetEmail: async () => {}, now: () => Date.UTC(2026, 10, 30) });
   const ann = await signup(app, 'ann@example.com', 'Ann');
   const bob = await signup(app, 'bob@example.com', 'Bob');
   const group = (await ann.agent.post('/api/groups').send({ name: 'Fam' })).body.group;
@@ -371,4 +371,14 @@ test('shuffle moves goals around but keeps each goal with its progress', async (
 
   // Only the owner can shuffle.
   assert.equal((await bob.agent.post(`/api/cards/${ann.user.id}/shuffle`).send({})).status, 403);
+});
+
+test('shuffle is closed once the year starts', async () => {
+  const db = openDb(':memory:');
+  let time = Date.UTC(2027, 0, 1, 11, 59);
+  const app = createApp({ db, rateLimits: false, sendResetEmail: async () => {}, now: () => time });
+  const ann = await signup(app, 'ann@example.com', 'Ann');
+  assert.equal((await ann.agent.post('/api/squares/shuffle').send({})).status, 200);
+  time = Date.UTC(2027, 0, 1, 12);
+  assert.equal((await ann.agent.post('/api/squares/shuffle').send({})).status, 403);
 });

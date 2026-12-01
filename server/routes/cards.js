@@ -4,8 +4,10 @@ const { getSquares, sharesGroup, canEdit, YEAR, FREE_POSITION } = require('../db
 const { computeStats } = require('../bingo');
 
 const MAX_TARGET = 1000;
+// Shuffling stops once the year starts: noon UTC on Jan 1 is just after midnight Jan 1 in every time zone.
+const SHUFFLE_ENDS = Date.UTC(YEAR, 0, 1, 12);
 
-module.exports = function cardRoutes({ db }) {
+module.exports = function cardRoutes({ db, now = () => Date.now() }) {
   const router = express.Router();
   router.use(['/cards', '/squares'], requireUser);
 
@@ -107,6 +109,7 @@ module.exports = function cardRoutes({ db }) {
   router.post(['/squares/shuffle', '/cards/:userId/shuffle'], (req, res) => {
     const cardId = editableCardId(req, res);
     if (cardId === null) return;
+    if (now() >= SHUFFLE_ENDS) return res.status(403).json({ error: `Cards can't be randomized once ${YEAR} has started.` });
     const squares = db.prepare('SELECT * FROM squares WHERE user_id = ? AND year = ? AND position != ? ORDER BY position')
       .all(cardId, YEAR, FREE_POSITION);
     const contents = squares.map(({ text, target, progress, completed_at, private: p }) => ({ text, target, progress, completed_at, p }));

@@ -263,7 +263,7 @@ function drawMyCard(card, previous) {
   const goalsSet = card.squares.filter((s) => s.text).length;
   render(
     cardSwitcher(card),
-    cardHeader(card, mine ? 'My card' : `${card.displayName}’s card`, shuffleButton(card, goalsSet)),
+    cardHeader(card, mine ? 'My card' : `${card.displayName}’s card`, new Date() < new Date(YEAR, 0, 1) ? shuffleButton(card, goalsSet) : null),
     h('div.bar.big', { style: 'margin-bottom:14px' }, h('div', { style: `width:${(card.stats.completed / 24) * 100}%` })),
     goalsSet < 24
       ? h('div.banner', goalsSet === 0
@@ -288,9 +288,9 @@ function shuffleButton(card, goalsSet) {
     try {
       const { card: next } = await api(`/cards/${card.userId}/shuffle`, {});
       drawMyCard(next, card);
-      toast('Card shuffled 🔀');
+      toast('Card randomized');
     } catch (err) { toast(err.message); btn.disabled = false; }
-  } }, '🔀 Randomize');
+  } }, 'Randomize card');
 }
 
 function closeSheet() {
