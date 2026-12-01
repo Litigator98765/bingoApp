@@ -235,7 +235,7 @@ function gridFor(card, onTap) {
 function cardHeader(card, title, extra) {
   return h('div.card-head',
     h('div', h('h1', title), extra),
-    h('div.stats', h('b', `${card.stats.completed}`), ' / 24 goals', h('br'), plural(card.stats.bingos, 'bingo'))
+    h('div.stats', h('b', `${card.stats.completed}`), card.editable ? ' / 24 goals' : ' / 24 goals completed', h('br'), plural(card.stats.bingos, 'bingo'))
   );
 }
 
@@ -474,7 +474,7 @@ async function groupView(id) {
         h(`div.rank${m.rank > 3 ? '.num' : ''}`, m.rank <= 3 && s.completed > 0 ? medals[m.rank - 1] : String(m.rank)),
         h('div.grow',
           h('div.name', m.displayName, me && m.userId === me.id ? h('span.me-tag', 'you') : null),
-          h('div.meta', `${s.completed} / 24 goals`, s.bingos ? ` · ${plural(s.bingos, 'bingo')}` : ''),
+          h('div.meta', `${s.completed} / 24 goals completed`, s.bingos ? ` · ${plural(s.bingos, 'bingo')}` : ''),
           h('div.bar', h('div', { style: `width:${(s.completed / 24) * 100}%` }))),
         miniCard(s));
     })),
