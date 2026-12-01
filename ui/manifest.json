@@ -1,0 +1,9 @@
+{
+  "name": "Bingo 2027",
+  "short_name": "Bingo 2027",
+  "start_url": "/#/card",
+  "display": "standalone",
+  "background_color": "#fbf6ee",
+  "theme_color": "#1f3a5f",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

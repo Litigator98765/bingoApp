@@ -1,0 +1,18 @@
+[Unit]
+Description=Bingo 2027
+After=network.target
+
+[Service]
+Type=simple
+User=bingo
+WorkingDirectory=/opt/bingo
+EnvironmentFile=/etc/bingo.env
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/bingo
+
+[Install]
+WantedBy=multi-user.target

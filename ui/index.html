@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f3a5f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Bingo 2027">
+  <title>Bingo 2027</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <span class="brand">Bingo <b>2027</b></span>
+    <span id="year-progress" class="year-progress"></span>
+  </header>
+  <main id="app" aria-live="polite"></main>
+  <nav id="tabs" class="tabs" hidden>
+    <a href="#/card" data-tab="card"><span aria-hidden="true">▦</span>My Card</a>
+    <a href="#/groups" data-tab="groups"><span aria-hidden="true">👥</span>Groups</a>
+    <a href="#/account" data-tab="account"><span aria-hidden="true">⚙︎</span>Account</a>
+  </nav>
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <section id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></section>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
