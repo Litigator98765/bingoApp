@@ -1,19 +1,16 @@
-const crypto = require('crypto');
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { makeLimiter } = require('../limits');
 const { createCard } = require('../db');
 const { listProfiles } = require('./profiles');
+const { sha256, createResetToken, resetLink } = require('../resets');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const RESET_TTL_MS = 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 // Reset emails: at most this many per account per hour, and across the whole site per day
 // (SES allows 200/day; this keeps room to spare and limits damage if someone abuses the form).
 const RESETS_PER_ACCOUNT_PER_HOUR = Number(process.env.RESETS_PER_ACCOUNT_PER_HOUR) || 5;
 const RESETS_PER_DAY = Number(process.env.RESETS_PER_DAY) || 100;
-
-const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 function publicUser(u) {
   return { id: u.id, email: u.email, displayName: u.display_name };
@@ -90,23 +87,20 @@ module.exports = function authRoutes({ db, sendResetEmail, rateLimits }) {
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
     if (!user) return res.json(message);
 
-    // Each reset row expires RESET_TTL_MS after it was created, so creation time = expires_at - TTL.
-    const sentSince = (ms) => Date.now() - ms + RESET_TTL_MS;
-    const forAccount = db.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND expires_at > ?')
-      .get(user.id, sentSince(HOUR_MS)).n;
-    const forSite = db.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE expires_at > ?')
-      .get(sentSince(24 * HOUR_MS)).n;
+    // Count emailed links only; links you make by hand with scripts/reset-link.js don't count.
+    const forAccount = db.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND manual = 0 AND created_at > ?')
+      .get(user.id, Date.now() - HOUR_MS).n;
+    const forSite = db.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE manual = 0 AND created_at > ?')
+      .get(Date.now() - 24 * HOUR_MS).n;
     if (forAccount >= RESETS_PER_ACCOUNT_PER_HOUR || forSite >= RESETS_PER_DAY) {
       console.warn(`[mailer] reset email for user ${user.id} skipped: limit reached (account ${forAccount}/h, site ${forSite}/day)`);
       return res.json(message); // same reply, so the limit doesn't reveal anything
     }
 
-    const token = crypto.randomBytes(32).toString('base64url');
-    db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-      .run(sha256(token), user.id, Date.now() + RESET_TTL_MS);
+    const token = createResetToken(db, user.id);
     const base = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
     try {
-      await sendResetEmail(user.email, user.display_name, `${base}/#/reset?token=${token}`);
+      await sendResetEmail(user.email, user.display_name, resetLink(base, token));
     } catch (err) {
       // Reply the same either way, so a failed send doesn't reveal the account exists.
       console.error(`[mailer] reset email to user ${user.id} failed:`, err.message);

@@ -44,8 +44,10 @@ function openDb(path = process.env.DB_PATH || 'bingo.db') {
     CREATE TABLE IF NOT EXISTS password_resets (
       token_hash TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at INTEGER,
       expires_at INTEGER NOT NULL,
-      used_at INTEGER
+      used_at INTEGER,
+      manual INTEGER NOT NULL DEFAULT 0
     );
     CREATE TABLE IF NOT EXISTS groups (
       id INTEGER PRIMARY KEY,
@@ -77,6 +79,13 @@ function openDb(path = process.env.DB_PATH || 'bingo.db') {
   const cols = db.prepare('PRAGMA table_info(squares)').all().map((c) => c.name);
   if (!cols.includes('private')) db.exec('ALTER TABLE squares ADD COLUMN private INTEGER NOT NULL DEFAULT 0');
   migrateUsers(db);
+  // Reset links made before these columns existed were all emailed, 1-hour links.
+  const resetCols = db.prepare('PRAGMA table_info(password_resets)').all().map((c) => c.name);
+  if (!resetCols.includes('created_at')) {
+    db.exec(`ALTER TABLE password_resets ADD COLUMN created_at INTEGER;
+             ALTER TABLE password_resets ADD COLUMN manual INTEGER NOT NULL DEFAULT 0;
+             UPDATE password_resets SET created_at = expires_at - 3600000;`);
+  }
   return db;
 }
 

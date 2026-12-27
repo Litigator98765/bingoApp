@@ -201,7 +201,7 @@ test('reset emails: at most 5 per account per hour, same reply when limited', as
     assert.equal(mails.length, 6);
 
     // Once the hour has passed, eli can get emails again.
-    db.prepare('UPDATE password_resets SET expires_at = expires_at - 3600001').run();
+    db.prepare('UPDATE password_resets SET created_at = created_at - 3600001, expires_at = expires_at - 3600001').run();
     await request(app).post('/api/forgot-password').send({ email: 'eli@example.com' });
     assert.equal(mails.length, 7);
   } finally {
@@ -418,4 +418,29 @@ test('shuffle is closed once the year starts', async () => {
   assert.equal((await ann.agent.post('/api/squares/shuffle').send({})).status, 200);
   time = Date.UTC(2027, 0, 1, 12);
   assert.equal((await ann.agent.post('/api/squares/shuffle').send({})).status, 403);
+});
+
+test('manual reset links: longer-lived, one use, and outside the email limits', async () => {
+  const { app, db, mails } = setup();
+  const { user } = await signup(app, 'ivy@example.com', 'Ivy');
+  const { createResetToken } = require('../server/resets');
+
+  // Five emailed links use up the hourly limit...
+  for (let i = 0; i < 5; i++) await request(app).post('/api/forgot-password').send({ email: 'ivy@example.com' });
+  assert.equal(mails.length, 5);
+  // ...but a hand-made 24-hour link still works.
+  const token = createResetToken(db, user.id, { ttlMs: 24 * 3600 * 1000, manual: true });
+  db.prepare('UPDATE password_resets SET created_at = created_at - 2 * 3600000 WHERE manual = 1').run(); // 2 hours later
+  assert.equal((await request(app).post('/api/reset-password').send({ token, password: 'brand-new-pass' })).status, 200);
+  assert.equal((await request(app).post('/api/reset-password').send({ token, password: 'another-pass1' })).status, 400);
+  assert.equal((await request(app).post('/api/login').send({ email: 'ivy@example.com', password: 'brand-new-pass' })).status, 200);
+
+  // Hand-made links don't count toward the emailed limit.
+  const warn = console.warn; console.warn = () => {};
+  try {
+    db.prepare('UPDATE password_resets SET created_at = created_at - 3600001 WHERE manual = 0').run();
+    for (let i = 0; i < 3; i++) createResetToken(db, user.id, { manual: true });
+    await request(app).post('/api/forgot-password').send({ email: 'ivy@example.com' });
+    assert.equal(mails.length, 6);
+  } finally { console.warn = warn; }
 });
