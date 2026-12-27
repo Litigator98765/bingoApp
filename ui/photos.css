@@ -18,7 +18,21 @@
   position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 50%;
   background: rgba(15,20,30,.6); color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
 }
-.photo-actions { display: flex; align-items: center; gap: 10px; }
+.photo-count { margin: -2px 0 0; font-size: 13px; }
+
+/* "Add photo" tile: the next square in the photo grid */
+.photo-add {
+  aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 4px; border: 1.5px dashed #b9c3d3; border-radius: 10px; background: #f6f8fb;
+  color: var(--navy); font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; cursor: pointer;
+}
+.photo-add:active { background: #edf1f7; }
+.photo-add:disabled { cursor: progress; opacity: .7; }
+.photo-add:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+.photo-add-icon {
+  width: 26px; height: 26px;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231f3a5f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2.5' y='5' width='15' height='13' rx='2.5'/%3E%3Ccircle cx='7' cy='9.5' r='1.4'/%3E%3Cpath d='M2.5 15.5l4-4 3.5 3.5 2-2 5.5 5'/%3E%3Cpath d='M20 3v6M17 6h6'/%3E%3C/svg%3E");
+}
 
 /* Full-screen viewer */
 .viewer {

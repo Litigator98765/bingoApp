@@ -4,6 +4,7 @@
 // Uses h, toast and present from app.js, which loads after this file (only called at runtime).
 
 const PHOTO_MAX_SIDE = 1600;
+const PHOTO_MAX_PER_GOAL = 6; // same as MAX_PER_GOAL in server/photos.js
 
 // The small camera in a square's bottom-left corner when the goal has photos.
 function photoIcon(sq) {
@@ -77,40 +78,45 @@ function photoSection(sq, card, { editable = false, onChange } = {}) {
   const box = h('div.photos');
   const error = h('div.error');
   const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
-  const addBtn = h('button.btn.secondary.small', { type: 'button', onclick: () => input.click() }, '📷 Add photos');
+  // The "Add photo" tile: the next square in the grid after your photos, until the goal has the most allowed.
+  const addLabel = h('span', 'Add photo');
+  const addTile = h('button.photo-add', { type: 'button', onclick: () => input.click() }, h('span.photo-add-icon', { 'aria-hidden': 'true' }), addLabel);
 
   const update = (next) => { ids = next; sq.photos = next; draw(); if (onChange) onChange(next); };
   const draw = () => {
     box.replaceChildren(...present([
-      ids.length ? h('div.photo-grid', ...ids.map((id, n) => h('div.photo-thumb',
+      ids.length || editable ? h('div.photo-grid', ...ids.map((id, n) => h('div.photo-thumb',
         h('button.thumb', { type: 'button', 'aria-label': `Open photo ${n + 1}`, onclick: () => openPhotoViewer(ids, n) },
           h('img', { src: `/api/photos/${id}`, alt: '', loading: 'lazy' })),
         editable ? h('button.thumb-remove', { type: 'button', 'aria-label': `Remove photo ${n + 1}`, onclick: async () => {
           if (!confirm('Remove this photo?')) return;
           try { update((await api(`/photos/${id}`, {}, 'DELETE')).photos); } catch (e) { toast(e.message); }
-        } }, '×') : null))) : null,
-      editable ? h('div.photo-actions', addBtn, h('span.hint', ids.length ? '' : 'Show how it’s going')) : null,
+        } }, '×') : null)),
+        editable && ids.length < PHOTO_MAX_PER_GOAL ? addTile : null) : null,
+      editable ? h('p.hint.photo-count', ids.length ? `${ids.length} of ${PHOTO_MAX_PER_GOAL}` : 'Show how it’s going') : null,
       editable ? error : null,
     ]));
   };
 
   input.addEventListener('change', async () => {
-    const files = [...input.files];
+    const picked = [...input.files];
     input.value = '';
+    const files = picked.slice(0, PHOTO_MAX_PER_GOAL - ids.length);
     if (!files.length) return;
     error.textContent = '';
-    addBtn.disabled = true;
+    addTile.disabled = true;
     try {
       for (const [n, file] of files.entries()) {
-        addBtn.textContent = files.length > 1 ? `Uploading ${n + 1} of ${files.length}…` : 'Uploading…';
+        addLabel.textContent = files.length > 1 ? `Uploading ${n + 1} of ${files.length}…` : 'Uploading…';
         update(await uploadPhoto(card, sq, await shrinkPhoto(file)));
       }
-      toast(files.length > 1 ? 'Photos added' : 'Photo added');
+      if (picked.length > files.length) error.textContent = `A goal can have up to ${PHOTO_MAX_PER_GOAL} photos, so only the first ${files.length} were added.`;
+      else toast(files.length > 1 ? 'Photos added' : 'Photo added');
     } catch (e) {
       error.textContent = e.message;
     } finally {
-      addBtn.disabled = false;
-      addBtn.textContent = '📷 Add photos';
+      addTile.disabled = false;
+      addLabel.textContent = 'Add photo';
     }
   });
 
