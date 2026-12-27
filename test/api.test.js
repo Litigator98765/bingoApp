@@ -116,14 +116,14 @@ test('groups, card privacy, editing, progress, leaderboard', async () => {
   const { id, inviteCode } = created.body.group;
   assert.match(inviteCode, /^[A-Z2-9]{6}$/);
 
-  // Before joining, Bob can't see Ann's card or the group.
-  assert.equal((await bob.agent.get(`/api/cards/${ann.user.id}`)).status, 404);
+  // Before joining, Bob can't see the group. Cards are open to anyone signed in.
+  assert.equal((await request(app).get(`/api/cards/${ann.user.id}`)).status, 401);
   assert.equal((await bob.agent.get(`/api/groups/${id}`)).status, 404);
 
   const join = await bob.agent.post('/api/groups/join').send({ code: inviteCode.toLowerCase() });
   assert.equal(join.status, 200);
   assert.equal((await bob.agent.get(`/api/cards/${ann.user.id}`)).status, 200);
-  assert.equal((await eve.agent.get(`/api/cards/${ann.user.id}`)).status, 404);
+  assert.equal((await eve.agent.get(`/api/cards/${ann.user.id}`)).status, 200);
   assert.equal((await bob.agent.post('/api/groups/join').send({ code: 'ZZZZZZ' })).status, 404);
 
   // Ann sets goals; free center can't be edited.
@@ -177,9 +177,9 @@ test('groups, card privacy, editing, progress, leaderboard', async () => {
   seen = (await bob.agent.get(`/api/cards/${ann.user.id}`)).body.card.squares.find((s) => s.position === 7);
   assert.equal(seen.text, 'Lose 10 lbs');
 
-  // Leaving removes access.
+  // Leaving removes access to the group.
   await bob.agent.post(`/api/groups/${id}/leave`).send({});
-  assert.equal((await bob.agent.get(`/api/cards/${ann.user.id}`)).status, 404);
+  assert.equal((await bob.agent.get(`/api/groups/${id}`)).status, 404);
 });
 
 test('reset emails: at most 5 per account per hour, same reply when limited', async () => {
@@ -299,28 +299,36 @@ test('family cards: managed by one person, in all their groups', async () => {
   assert.equal((await uncle.agent.get(`/api/cards/${leo}`)).status, 404);
 });
 
-test('everyone group: includes every user, but opens no cards', async () => {
+test('everyone group: includes every user, and any card can be opened but not edited', async () => {
   const { app } = setup();
   assert.equal((await request(app).get('/api/groups/everyone')).status, 401);
   const ann = await signup(app, 'ann@example.com', 'Ann');
   const bob = await signup(app, 'bob@example.com', 'Bob');
-  await signup(app, 'eve@example.com', 'Eve');
+  const eve = await signup(app, 'eve@example.com', 'Eve');
   await bob.agent.post('/api/profiles').send({ displayName: 'Leo' });
   const fam = (await ann.agent.post('/api/groups').send({ name: 'Fam' })).body.group;
   await bob.agent.post('/api/groups/join').send({ code: fam.inviteCode });
   await bob.agent.put('/api/squares/0').send({ text: 'Secret plan' });
   await bob.agent.post('/api/squares/0/progress').send({ done: true });
+  await bob.agent.put('/api/squares/1').send({ text: 'Hidden wish', private: true });
 
   const list = (await ann.agent.get('/api/groups')).body;
   assert.deepEqual(list.everyone, { id: 'everyone', name: 'Everyone', global: true, memberCount: 4 });
   assert.deepEqual(list.groups.map((g) => g.name), ['Fam']);
 
   const res = await ann.agent.get('/api/groups/everyone');
-  assert.deepEqual(res.body.group.members.map((m) => [m.displayName, m.rank, m.canOpen]),
-    [['Bob', 1, true], ['Ann', 2, true], ['Eve', 3, false], ['Leo', 4, true]]);
+  assert.deepEqual(res.body.group.members.map((m) => [m.displayName, m.rank]),
+    [['Bob', 1], ['Ann', 2], ['Eve', 3], ['Leo', 4]]);
   assert.ok(!res.text.includes('Secret plan') && !res.text.includes('@example.com'));
-  const eve = res.body.group.members.find((m) => m.displayName === 'Eve');
-  assert.equal((await ann.agent.get(`/api/cards/${eve.userId}`)).status, 404);
+
+  // Eve shares no regular group with Bob: she can read his card, minus private goals, and can't change it.
+  const seen = await eve.agent.get(`/api/cards/${bob.user.id}`);
+  assert.equal(seen.status, 200);
+  assert.equal(seen.body.card.editable, false);
+  assert.deepEqual(pick(seen.body.card, 0), { text: 'Secret plan', private: false });
+  assert.deepEqual(pick(seen.body.card, 1), { text: '', private: true });
+  assert.equal((await eve.agent.put(`/api/cards/${bob.user.id}/squares/0`).send({ text: 'x' })).status, 403);
+  assert.equal((await eve.agent.get('/api/cards/9999')).status, 404);
 
   // Nobody can leave it.
   await ann.agent.post('/api/groups/everyone/leave').send({});

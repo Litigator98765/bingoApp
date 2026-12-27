@@ -472,13 +472,12 @@ async function groupView(id) {
   render(
     h('a.back', { href: '#/groups' }, '‹ Groups'),
     h('h1', group.global ? `🌍 ${group.name}` : group.name),
-    group.global ? h('p.sub', 'Everyone playing this year is here. You can open the cards of people in your other groups.') : h('div.invite',
+    group.global ? h('p.sub', 'Everyone playing this year is here. Tap anyone to see their card. Private goals stay hidden.') : h('div.invite',
       h('div', h('small', 'Invite code'), h('div.code', group.inviteCode)),
       h('button.btn.gold.small', { type: 'button', onclick: share }, 'Invite')),
     h('div.list', ...group.members.map((m) => {
       const s = m.stats;
-      const canOpen = m.canOpen !== false; // only the Everyone group has people whose cards you can't open
-      return h(`${canOpen ? 'a' : 'div'}.item${me && m.userId === me.id ? '.mine' : ''}`, { href: canOpen ? `#/card/${m.userId}` : null },
+      return h(`a.item${me && m.userId === me.id ? '.mine' : ''}`, { href: `#/card/${m.userId}` },
         h(`div.rank${m.rank > 3 ? '.num' : ''}`, m.rank <= 3 && s.completed > 0 ? medals[m.rank - 1] : String(m.rank)),
         h('div.grow',
           h('div.name', m.displayName, me && m.userId === me.id ? h('span.me-tag', 'you') : null),
@@ -488,7 +487,7 @@ async function groupView(id) {
     })),
     !group.global && group.members.length === 1 ? h('div.banner', { style: 'margin-top:14px' }, 'It’s just you so far. Tap Invite to send the link to family or friends.') : null,
     group.global ? null : h('button.btn.danger', { type: 'button', style: 'margin-top:28px', onclick: async () => {
-      if (!confirm(`Leave ${group.name}? Your card stays, but this group won’t see it anymore.`)) return;
+      if (!confirm(`Leave ${group.name}? Your card stays, but you won’t be in this group’s rankings anymore.`)) return;
       await api(`/groups/${group.id}/leave`, {});
       location.hash = '#/groups';
     } }, 'Leave group')

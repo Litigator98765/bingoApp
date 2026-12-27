@@ -1,6 +1,6 @@
 const express = require('express');
 const requireUser = require('../requireUser');
-const { getSquares, sharesGroup, canEdit, YEAR, FREE_POSITION } = require('../db');
+const { getSquares, canEdit, YEAR, FREE_POSITION } = require('../db');
 const { computeStats } = require('../bingo');
 
 const MAX_TARGET = 1000;
@@ -10,6 +10,11 @@ const SHUFFLE_ENDS = Date.UTC(YEAR, 0, 1, 12);
 module.exports = function cardRoutes({ db, now = () => Date.now() }) {
   const router = express.Router();
   router.use(['/cards', '/squares'], requireUser);
+
+  // Everyone is in the global group, so any signed-in user can open any card.
+  function userExists(id) {
+    return Number.isInteger(id) && !!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id);
+  }
 
   // viewerId is who is looking. Anyone who can't edit the card gets private goals without their text.
   function cardFor(userId, viewerId = userId) {
@@ -28,7 +33,7 @@ module.exports = function cardRoutes({ db, now = () => Date.now() }) {
   function editableCardId(req, res) {
     const raw = req.params.userId;
     const userId = raw === undefined || raw === 'me' ? req.user.id : Number(raw);
-    if (!Number.isInteger(userId) || !sharesGroup(db, req.user.id, userId)) {
+    if (!userExists(userId)) {
       res.status(404).json({ error: 'Card not found' });
       return null;
     }
@@ -63,7 +68,7 @@ module.exports = function cardRoutes({ db, now = () => Date.now() }) {
 
   router.get('/cards/:userId', (req, res) => {
     const userId = req.params.userId === 'me' ? req.user.id : Number(req.params.userId);
-    if (!Number.isInteger(userId) || !sharesGroup(db, req.user.id, userId)) {
+    if (!userExists(userId)) {
       return res.status(404).json({ error: 'Card not found' });
     }
     res.json({ card: cardFor(userId, req.user.id) });

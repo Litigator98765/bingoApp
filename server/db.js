@@ -120,14 +120,4 @@ function syncManagedMemberships(db, parentId) {
   })();
 }
 
-function sharesGroup(db, a, b) {
-  if (canEdit(db, a, b)) return true;
-  return !!db
-    .prepare(
-      `SELECT 1 FROM group_members m1 JOIN group_members m2 ON m1.group_id = m2.group_id
-       WHERE m1.user_id = ? AND m2.user_id = ? LIMIT 1`
-    )
-    .get(a, b);
-}
-
-module.exports = { openDb, createCard, getSquares, sharesGroup, canEdit, syncManagedMemberships, YEAR, FREE_POSITION };
+module.exports = { openDb, createCard, getSquares, canEdit, syncManagedMemberships, YEAR, FREE_POSITION };

@@ -1,14 +1,13 @@
 const crypto = require('crypto');
 const express = require('express');
 const requireUser = require('../requireUser');
-const { getSquares, sharesGroup, syncManagedMemberships } = require('../db');
+const { getSquares, syncManagedMemberships } = require('../db');
 const { computeStats, rankMembers } = require('../bingo');
 const { makeLimiter } = require('../limits');
 
 const MAX_GROUPS_CREATED = 20;
 
 // The global group. It isn't stored: every user is in it, so there's nothing to join, leave, or delete.
-// Being in it together doesn't count as sharing a group, so it never opens up anyone's goals.
 const EVERYONE = { id: 'everyone', name: 'Everyone', global: true };
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
@@ -47,11 +46,8 @@ module.exports = function groupRoutes({ db, rateLimits }) {
     return { id: group.id, name: group.name, inviteCode: group.invite_code, members: ranked(users) };
   }
 
-  // canOpen: whether the viewer may open that person's card (they share a regular group).
-  function everyoneDetail(viewerId) {
-    const users = db.prepare('SELECT id, display_name FROM users').all();
-    const members = ranked(users).map((m) => ({ ...m, canOpen: sharesGroup(db, viewerId, m.userId) }));
-    return { ...EVERYONE, members };
+  function everyoneDetail() {
+    return { ...EVERYONE, members: ranked(db.prepare('SELECT id, display_name FROM users').all()) };
   }
 
   router.get('/groups', (req, res) => {
@@ -96,7 +92,7 @@ module.exports = function groupRoutes({ db, rateLimits }) {
   });
 
   router.get(['/groups/everyone', '/groups/everyone/leaderboard'], (req, res) => {
-    res.json({ group: everyoneDetail(req.user.id) });
+    res.json({ group: everyoneDetail() });
   });
 
   router.get(['/groups/:id', '/groups/:id/leaderboard'], (req, res) => {
