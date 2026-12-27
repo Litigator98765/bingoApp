@@ -61,9 +61,27 @@ function toast(msg, party) {
 // replaceChildren() turns null into the text "null", so drop empty slots first.
 const present = (nodes) => nodes.filter((n) => n != null && n !== false);
 
+// The app handles scrolling itself. Left to the browser, Safari restores the old scroll
+// position on Back while the previous (shorter) page is still showing and the next one is
+// loading, which can leave the view scrolled past the end of the page: a blank screen.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+const scrollSpots = new Map(); // history entry key -> where you were on that page
+let pageKey = null;
+let nextScroll = 0;
+
+// Called by the router on every navigation: remembers where you were on the page you're
+// leaving, and picks where to land: back where you were if you've been here, else the top.
+function enterPage() {
+  if (pageKey) scrollSpots.set(pageKey, window.scrollY);
+  if (!history.state || !history.state.key) history.replaceState({ key: Math.random().toString(36).slice(2) }, '');
+  pageKey = history.state.key;
+  nextScroll = scrollSpots.get(pageKey) || 0;
+}
+
 function render(...nodes) {
   app.replaceChildren(...present(nodes));
-  window.scrollTo(0, 0);
+  window.scrollTo(0, nextScroll);
+  nextScroll = 0;
 }
 
 function setTabs(active) {
@@ -381,7 +399,8 @@ function openSquareSheet(sq, card) {
 
 async function memberCardView(userId) {
   setTabs('groups');
-  if (me && Number(userId) === me.id) { location.hash = '#/card'; return; }
+  // replace, not a new history entry, so Back from your card doesn't land here and bounce again
+  if (me && Number(userId) === me.id) { location.replace('#/card'); return; }
   const { card } = await api(`/cards/${encodeURIComponent(userId)}`);
   if (card.editable) { setTabs('card'); drawMyCard(card); return; } // a family card you manage
   const onTap = (sq) => {
@@ -588,6 +607,7 @@ const publicRoutes = ['login', 'signup', 'forgot', 'reset', 'join'];
 
 async function route() {
   closeSheet();
+  enterPage();
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
   const [page, arg] = path.split('/');
   const params = new URLSearchParams(query || '');
