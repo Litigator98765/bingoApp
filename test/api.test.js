@@ -299,6 +299,35 @@ test('family cards: managed by one person, in all their groups', async () => {
   assert.equal((await uncle.agent.get(`/api/cards/${leo}`)).status, 404);
 });
 
+test('everyone group: includes every user, but opens no cards', async () => {
+  const { app } = setup();
+  assert.equal((await request(app).get('/api/groups/everyone')).status, 401);
+  const ann = await signup(app, 'ann@example.com', 'Ann');
+  const bob = await signup(app, 'bob@example.com', 'Bob');
+  await signup(app, 'eve@example.com', 'Eve');
+  await bob.agent.post('/api/profiles').send({ displayName: 'Leo' });
+  const fam = (await ann.agent.post('/api/groups').send({ name: 'Fam' })).body.group;
+  await bob.agent.post('/api/groups/join').send({ code: fam.inviteCode });
+  await bob.agent.put('/api/squares/0').send({ text: 'Secret plan' });
+  await bob.agent.post('/api/squares/0/progress').send({ done: true });
+
+  const list = (await ann.agent.get('/api/groups')).body;
+  assert.deepEqual(list.everyone, { id: 'everyone', name: 'Everyone', global: true, memberCount: 4 });
+  assert.deepEqual(list.groups.map((g) => g.name), ['Fam']);
+
+  const res = await ann.agent.get('/api/groups/everyone');
+  assert.deepEqual(res.body.group.members.map((m) => [m.displayName, m.rank, m.canOpen]),
+    [['Bob', 1, true], ['Ann', 2, true], ['Eve', 3, false], ['Leo', 4, true]]);
+  assert.ok(!res.text.includes('Secret plan') && !res.text.includes('@example.com'));
+  const eve = res.body.group.members.find((m) => m.displayName === 'Eve');
+  assert.equal((await ann.agent.get(`/api/cards/${eve.userId}`)).status, 404);
+
+  // Nobody can leave it.
+  await ann.agent.post('/api/groups/everyone/leave').send({});
+  assert.equal((await ann.agent.get('/api/groups/everyone')).body.group.members.length, 4);
+  assert.equal((await ann.agent.get('/api/groups')).body.groups.length, 1);
+});
+
 test('at most 10 family cards per account', async () => {
   const { app } = setup();
   const { agent } = await signup(app, 'big@example.com');

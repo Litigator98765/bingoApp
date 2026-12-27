@@ -410,10 +410,14 @@ async function memberCardView(userId) {
 
 async function groupsView() {
   setTabs('groups');
-  const { groups } = await api('/groups');
+  const { everyone, groups } = await api('/groups');
   render(
     h('h1', 'Groups'),
     h('p.sub', 'Make a group for family, another for friends. You use the same card in all of them.'),
+    h('a.item.everyone', { href: `#/group/${everyone.id}` },
+      h('span.globe', { 'aria-hidden': 'true' }, '🌍'),
+      h('div.grow', h('div.name', everyone.name), h('div.meta', { style: 'margin-bottom:0' }, `All of Bingo ${YEAR} · ${plural(everyone.memberCount, 'member')}`)),
+      h('span.chev', '›')),
     groups.length
       ? h('div.list', ...groups.map((g) =>
           h('a.item', { href: `#/group/${g.id}` },
@@ -467,13 +471,14 @@ async function groupView(id) {
   const medals = ['🥇', '🥈', '🥉'];
   render(
     h('a.back', { href: '#/groups' }, '‹ Groups'),
-    h('h1', group.name),
-    h('div.invite',
+    h('h1', group.global ? `🌍 ${group.name}` : group.name),
+    group.global ? h('p.sub', 'Everyone playing this year is here. You can open the cards of people in your other groups.') : h('div.invite',
       h('div', h('small', 'Invite code'), h('div.code', group.inviteCode)),
       h('button.btn.gold.small', { type: 'button', onclick: share }, 'Invite')),
     h('div.list', ...group.members.map((m) => {
       const s = m.stats;
-      return h(`a.item${me && m.userId === me.id ? '.mine' : ''}`, { href: `#/card/${m.userId}` },
+      const canOpen = m.canOpen !== false; // only the Everyone group has people whose cards you can't open
+      return h(`${canOpen ? 'a' : 'div'}.item${me && m.userId === me.id ? '.mine' : ''}`, { href: canOpen ? `#/card/${m.userId}` : null },
         h(`div.rank${m.rank > 3 ? '.num' : ''}`, m.rank <= 3 && s.completed > 0 ? medals[m.rank - 1] : String(m.rank)),
         h('div.grow',
           h('div.name', m.displayName, me && m.userId === me.id ? h('span.me-tag', 'you') : null),
@@ -481,8 +486,8 @@ async function groupView(id) {
           h('div.bar', h('div', { style: `width:${(s.completed / 24) * 100}%` }))),
         miniCard(s));
     })),
-    group.members.length === 1 ? h('div.banner', { style: 'margin-top:14px' }, 'It’s just you so far. Tap Invite to send the link to family or friends.') : null,
-    h('button.btn.danger', { type: 'button', style: 'margin-top:28px', onclick: async () => {
+    !group.global && group.members.length === 1 ? h('div.banner', { style: 'margin-top:14px' }, 'It’s just you so far. Tap Invite to send the link to family or friends.') : null,
+    group.global ? null : h('button.btn.danger', { type: 'button', style: 'margin-top:28px', onclick: async () => {
       if (!confirm(`Leave ${group.name}? Your card stays, but this group won’t see it anymore.`)) return;
       await api(`/groups/${group.id}/leave`, {});
       location.hash = '#/groups';
@@ -520,7 +525,7 @@ function familySection() {
   const refresh = (list) => { me.profiles = list; accountView(); };
   return h('div.card-box',
     h('strong', 'Cards for family'),
-    h('p.hint', 'Run a card for someone without their own login, like a child. You fill it in, and they’re in all your groups.'),
+    h('p.hint', 'Run a card for someone without their own login, like a child. You fill it in, and they’re in all your groups, including Everyone.'),
     profiles.length
       ? h('div.family-list', ...profiles.map((p) =>
           h('div.family-row',

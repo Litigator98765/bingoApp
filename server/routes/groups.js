@@ -1,11 +1,15 @@
 const crypto = require('crypto');
 const express = require('express');
 const requireUser = require('../requireUser');
-const { getSquares, syncManagedMemberships } = require('../db');
+const { getSquares, sharesGroup, syncManagedMemberships } = require('../db');
 const { computeStats, rankMembers } = require('../bingo');
 const { makeLimiter } = require('../limits');
 
 const MAX_GROUPS_CREATED = 20;
+
+// The global group. It isn't stored: every user is in it, so there's nothing to join, leave, or delete.
+// Being in it together doesn't count as sharing a group, so it never opens up anyone's goals.
+const EVERYONE = { id: 'everyone', name: 'Everyone', global: true };
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
 
@@ -26,6 +30,12 @@ module.exports = function groupRoutes({ db, rateLimits }) {
     return !!db.prepare('SELECT 1 FROM group_members WHERE group_id = ? AND user_id = ?').get(groupId, userId);
   }
 
+  function ranked(users) {
+    return rankMembers(
+      users.map((u) => ({ userId: u.id, displayName: u.display_name, stats: computeStats(getSquares(db, u.id)) }))
+    ).map((m, i) => ({ ...m, rank: i + 1 }));
+  }
+
   function groupDetail(groupId) {
     const group = db.prepare('SELECT id, name, invite_code FROM groups WHERE id = ?').get(groupId);
     const users = db
@@ -34,10 +44,14 @@ module.exports = function groupRoutes({ db, rateLimits }) {
          WHERE m.group_id = ?`
       )
       .all(groupId);
-    const members = rankMembers(
-      users.map((u) => ({ userId: u.id, displayName: u.display_name, stats: computeStats(getSquares(db, u.id)) }))
-    ).map((m, i) => ({ ...m, rank: i + 1 }));
-    return { id: group.id, name: group.name, inviteCode: group.invite_code, members };
+    return { id: group.id, name: group.name, inviteCode: group.invite_code, members: ranked(users) };
+  }
+
+  // canOpen: whether the viewer may open that person's card (they share a regular group).
+  function everyoneDetail(viewerId) {
+    const users = db.prepare('SELECT id, display_name FROM users').all();
+    const members = ranked(users).map((m) => ({ ...m, canOpen: sharesGroup(db, viewerId, m.userId) }));
+    return { ...EVERYONE, members };
   }
 
   router.get('/groups', (req, res) => {
@@ -49,7 +63,8 @@ module.exports = function groupRoutes({ db, rateLimits }) {
          WHERE m.user_id = ? ORDER BY g.name`
       )
       .all(req.user.id);
-    res.json({ groups });
+    const memberCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
+    res.json({ everyone: { ...EVERYONE, memberCount }, groups });
   });
 
   router.post('/groups', (req, res) => {
@@ -78,6 +93,10 @@ module.exports = function groupRoutes({ db, rateLimits }) {
     db.prepare('INSERT OR IGNORE INTO group_members (group_id, user_id) VALUES (?, ?)').run(group.id, req.user.id);
     syncManagedMemberships(db, req.user.id);
     res.json({ group: groupDetail(group.id) });
+  });
+
+  router.get(['/groups/everyone', '/groups/everyone/leaderboard'], (req, res) => {
+    res.json({ group: everyoneDetail(req.user.id) });
   });
 
   router.get(['/groups/:id', '/groups/:id/leaderboard'], (req, res) => {

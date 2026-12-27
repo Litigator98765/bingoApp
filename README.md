@@ -5,6 +5,7 @@ Goal bingo for friends and family. Everyone makes a 5×5 card of 24 goals for 20
 - Email + password accounts with password reset by email
 - Groups with invite links (for example, one for family and one for friends). Each person has one card, shared with all their groups.
 - Family cards: run a card for someone without a login (like a child) from the Account page. It's in all your groups, and only you can edit it.
+- Everyone: a global group, first in the Groups tab, that ranks every user. Opening someone's card still takes sharing a regular group.
 - Counter goals ("Read 12 books" → 4 / 12)
 - Bingo lines highlighted; group pages rank members by bingos, then goals done
 - Phone-first design; can be added to the home screen
