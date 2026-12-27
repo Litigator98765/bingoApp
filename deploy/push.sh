@@ -7,7 +7,7 @@ HOST=${BINGO_HOST:-ubuntu@bingo-goals.com}
 KEY=${BINGO_KEY:-$HOME/.ssh/bingo-lightsail}
 cd "$(dirname "$0")/.."
 npm test >/dev/null || { echo "Tests failed; not deploying." >&2; exit 1; }
-tar czf - --exclude=./node_modules --exclude=./.git --exclude='*.db' --exclude='*.db-*' --exclude=./.env . |
+tar czf - --exclude=./node_modules --exclude=./.git --exclude='*.db' --exclude='*.db-*' --exclude=./.env --exclude=./photos . |
   ssh -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new "$HOST" '
     set -e
     sudo mkdir -p /opt/bingo

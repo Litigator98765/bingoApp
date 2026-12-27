@@ -240,6 +240,7 @@ function cellFor(card, pos, inLine, onTap) {
   return h(`button.${cls.join('.')}`, { type: 'button', 'aria-label': label, onclick: () => onTap(sq) },
     !done && sq.target > 1 && sq.progress > 0 ? h('div.fill', { style: `height:${(sq.progress / sq.target) * 100}%` }) : null,
     sq.private && sq.text ? h('span.lock', { 'aria-hidden': 'true' }, 'private') : null,
+    photoIcon(sq),
     h('span.txt', hidden ? 'Private' : sq.text || (onTap.editable ? '+ Add goal' : '')),
     sq.target > 1 && !done ? h('span.count', `${sq.progress}/${sq.target}`) : null
   );
@@ -391,6 +392,7 @@ function openSquareSheet(sq, card) {
     sq.text ? h('div.goal-text', sq.text) : h('h3', 'Add a goal'),
     sq.private && sq.text ? h('p.hint', { style: 'margin-top:-8px' }, 'Private: only you can see what this says') : null,
     progressPart,
+    sq.text ? photoSection(sq, card, { editable: true, onChange: () => drawMyCard(card) }) : null,
     sq.text ? h('div.divider') : null,
     sq.text ? h('details', h('summary', { style: 'min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer' }, 'Edit goal'), editForm) : editForm
   );
@@ -414,6 +416,7 @@ async function memberCardView(userId) {
         ? h('div', h('p', `${sq.progress} of ${sq.target}`), h('div.bar.big', h('div', { style: `width:${(sq.progress / sq.target) * 100}%` })))
         : null,
       h('p', done ? `✓ ${card.displayName} did it!` : 'Not done yet'),
+      hidden ? null : photoSection(sq, card),
       h('button.btn.secondary', { type: 'button', onclick: closeSheet }, 'Close')
     );
   };

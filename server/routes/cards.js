@@ -2,6 +2,7 @@ const express = require('express');
 const requireUser = require('../requireUser');
 const { getSquares, canEdit, YEAR, FREE_POSITION } = require('../db');
 const { computeStats } = require('../bingo');
+const { attachPhotos, movePhotos } = require('../photos');
 
 const MAX_TARGET = 1000;
 // Shuffling stops once the year starts: noon UTC on Jan 1 is just after midnight Jan 1 in every time zone.
@@ -24,6 +25,7 @@ module.exports = function cardRoutes({ db, now = () => Date.now() }) {
     if (!editable) {
       squares = squares.map((sq) => (sq.private ? { ...sq, text: '' } : sq));
     }
+    squares = attachPhotos(db, userId, squares, editable);
     return { userId: user.id, displayName: user.display_name, year: YEAR, freePosition: FREE_POSITION,
       editable, managed: user.managed_by != null, squares, stats: computeStats(squares) };
   }
@@ -117,7 +119,7 @@ module.exports = function cardRoutes({ db, now = () => Date.now() }) {
     if (now() >= SHUFFLE_ENDS) return res.status(403).json({ error: `Cards can't be randomized once ${YEAR} has started.` });
     const squares = db.prepare('SELECT * FROM squares WHERE user_id = ? AND year = ? AND position != ? ORDER BY position')
       .all(cardId, YEAR, FREE_POSITION);
-    const contents = squares.map(({ text, target, progress, completed_at, private: p }) => ({ text, target, progress, completed_at, p }));
+    const contents = squares.map(({ id, text, target, progress, completed_at, private: p }) => ({ from: id, text, target, progress, completed_at, p }));
     for (let i = contents.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [contents[i], contents[j]] = [contents[j], contents[i]];
@@ -128,6 +130,7 @@ module.exports = function cardRoutes({ db, now = () => Date.now() }) {
         const c = contents[i];
         update.run(c.text, c.target, c.progress, c.completed_at, c.p, sq.id);
       });
+      movePhotos(db, squares.map((sq, i) => [contents[i].from, sq.id]));
     })();
     res.json({ card: cardFor(cardId, req.user.id) });
   });

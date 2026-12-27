@@ -5,7 +5,7 @@ const { openDb } = require('./db');
 const mailer = require('./mailer');
 const { makeLimiter } = require('./limits');
 
-function createApp({ db = openDb(), sendResetEmail = mailer.sendResetEmail, rateLimits = true, now = () => Date.now() } = {}) {
+function createApp({ db = openDb(), sendResetEmail = mailer.sendResetEmail, rateLimits = true, now = () => Date.now(), photosDir } = {}) {
   const app = express();
   app.set('trust proxy', 1); // behind Caddy
   app.disable('x-powered-by');
@@ -16,7 +16,7 @@ function createApp({ db = openDb(), sendResetEmail = mailer.sendResetEmail, rate
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self'",
-      "img-src 'self' data:",
+      "img-src 'self' data: blob:", // blob: lets the browser shrink a picked photo before upload
       "connect-src 'self'",
       "manifest-src 'self'",
       "object-src 'none'",
@@ -46,10 +46,10 @@ function createApp({ db = openDb(), sendResetEmail = mailer.sendResetEmail, rate
   // Every API call counts toward a per-IP limit: plenty for tapping around, too low for a flood.
   app.use('/api', makeLimiter(rateLimits)(300, 5));
 
-  // Writes must be JSON: browsers can't send cross-site JSON without a CORS preflight,
-  // which together with SameSite cookies blocks CSRF.
+  // Writes must be JSON (or a JPEG for photo uploads): browsers can't send either cross-site
+  // without a CORS preflight, which together with SameSite cookies blocks CSRF.
   app.use('/api', (req, res, next) => {
-    if (req.method !== 'GET' && !req.is('application/json')) {
+    if (req.method !== 'GET' && !req.is('application/json') && !req.is('image/jpeg')) {
       return res.status(415).json({ error: 'Expected JSON' });
     }
     next();
@@ -73,6 +73,7 @@ function createApp({ db = openDb(), sendResetEmail = mailer.sendResetEmail, rate
   app.use('/api', require('./routes/groups')(ctx));
   app.use('/api', require('./routes/cards')(ctx));
   app.use('/api', require('./routes/profiles')(ctx));
+  app.use('/api', require('./photos').photoRoutes({ ...ctx, photosDir }));
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
   app.use(express.static(path.join(__dirname, '..', 'ui'), { index: 'index.html' }));

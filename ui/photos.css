@@ -1,0 +1,39 @@
+/* Goal photos (see ui/photos.js) */
+
+/* Camera in a square's bottom-left corner; sits above the "private" label when both show. */
+.cell .photo-icon {
+  position: absolute; z-index: 1; bottom: 3px; left: 4px; width: 13px; height: 11px;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 22'%3E%3Cpath fill='%231f3a5f' d='M9 0h8l2 3h4a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3h4zm4 6.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zm0 2.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6z'/%3E%3C/svg%3E");
+  opacity: .7;
+}
+.cell:has(.lock) .photo-icon { bottom: 14px; }
+
+.photo-section { margin-top: 18px; }
+.photo-section h4 { margin: 0 0 8px; font-size: 15px; }
+.photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+.photo-thumb { position: relative; }
+.photo-thumb .thumb { display: block; width: 100%; aspect-ratio: 1; padding: 0; border: 0; border-radius: 10px; overflow: hidden; cursor: zoom-in; background: #eee6d8; }
+.photo-thumb .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-thumb .thumb-remove {
+  position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 50%;
+  background: rgba(15,20,30,.6); color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.photo-actions { display: flex; align-items: center; gap: 10px; }
+
+/* Full-screen viewer */
+.viewer {
+  position: fixed; inset: 0; z-index: 40; background: rgba(8,10,15,.94);
+  display: flex; align-items: center; justify-content: center;
+  padding: max(env(safe-area-inset-top), 12px) 12px max(env(safe-area-inset-bottom), 12px);
+}
+.viewer-img { max-width: 100%; max-height: calc(100% - 70px); object-fit: contain; border-radius: 6px; }
+.viewer-close {
+  position: absolute; top: max(env(safe-area-inset-top), 10px); right: 10px; width: 44px; height: 44px;
+  border: 0; border-radius: 50%; background: rgba(255,255,255,.15); color: #fff; font-size: 28px; cursor: pointer;
+}
+.viewer-nav {
+  position: absolute; bottom: max(env(safe-area-inset-bottom), 12px); left: 0; right: 0;
+  display: flex; align-items: center; justify-content: center; gap: 24px; color: #fff;
+}
+.viewer-nav button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgba(255,255,255,.15); color: #fff; font-size: 28px; cursor: pointer; }
+.viewer-count { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
