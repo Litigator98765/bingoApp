@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "NODE_ENV=test node --test test/"
+    "test": "NODE_ENV=test node --test test/*.test.js"
   },
   "engines": {
     "node": ">=20"
