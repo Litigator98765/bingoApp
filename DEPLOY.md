@@ -49,7 +49,7 @@ SES starts in "sandbox" mode, where it only sends to addresses verified in SES. 
 ## Abuse limits (in the app)
 
 - Every API call: 300 per 5 minutes per IP (viewing and adding photos are counted separately)
-- Photos: 400 per goal, 400 per card per day; 500 uploads per hour and 4,000 views per 5 minutes per IP
+- Photos: 400 per goal, 400 per card per day, 500 per login (their own card plus family cards; the site only mentions this once someone reaches it); 500 uploads per hour and 4,000 views per 5 minutes per IP
 - Sign up, sign in, reset password: 20 per 15 minutes per IP; forgot password: 5 per 15 minutes per IP
 - Joining a group: 10 tries per 15 minutes per IP, so invite codes can't be guessed
 - Reset emails: 5 per account per hour and 100 per day for the whole site (override with `RESETS_PER_ACCOUNT_PER_HOUR` / `RESETS_PER_DAY` in `/etc/bingo.env`)

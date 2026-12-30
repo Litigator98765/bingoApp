@@ -6,7 +6,7 @@ const path = require('path');
 const request = require('supertest');
 const { createApp } = require('../server/app');
 const { openDb } = require('../server/db');
-const { stripJpegMetadata, MAX_PER_GOAL } = require('../server/photos');
+const { stripJpegMetadata, MAX_PER_GOAL, MAX_PER_LOGIN } = require('../server/photos');
 const { s3Store } = require('../server/photoStore');
 
 // A tiny JPEG-shaped file: start, an EXIF segment holding "GPS", a JFIF segment, then image data.
@@ -206,4 +206,41 @@ test('S3 storage: saves, reads and removes; missing files are null and other err
   await store.remove(['a.jpg', 'a.small.jpg']);
   assert.equal(await store.get('a.jpg'), null);
   await assert.rejects(store.get('denied.jpg'), /no/);
+});
+
+test('500 photos per login, shared with family cards, and only mentioned once reached', async () => {
+  const { app, db, photosDir } = setup();
+  assert.equal(MAX_PER_LOGIN, 500);
+  const ann = await signup(app, 'ann@example.com', 'Ann');
+  const bob = await signup(app, 'bob@example.com', 'Bob');
+  const leo = (await ann.agent.post('/api/profiles').send({ displayName: 'Leo' })).body.profile.id;
+  await ann.agent.put('/api/squares/0').send({ text: 'Run a 5K' });
+  await ann.agent.put(`/api/cards/${leo}/squares/5`).send({ text: 'Learn to swim' });
+  await bob.agent.put('/api/squares/0').send({ text: 'Read' });
+  const squareId = (user, pos) => db.prepare('SELECT id FROM squares WHERE user_id = ? AND position = ?').get(user, pos).id;
+  const add = db.prepare('INSERT INTO photos (square_id, file, created_at) VALUES (?, ?, 0)');
+  for (let i = 0; i < 300; i++) add.run(squareId(ann.user.id, 0), `a${i}.jpg`);
+  for (let i = 0; i < 198; i++) add.run(squareId(leo, 5), `l${i}.jpg`);
+  const full = async (agent, id) => (await agent.get(`/api/cards/${id}`)).body.card.photosFull;
+
+  assert.equal((await upload(ann.agent, '/api/squares/0/photos')).body.photosFull, false); // 499
+  assert.equal(await full(ann.agent, ann.user.id), false);
+  // One place left and two uploads at once, to different cards: only one gets in.
+  const last = await Promise.all([upload(ann.agent, '/api/squares/0/photos'), upload(ann.agent, `/api/cards/${leo}/squares/5/photos`)]);
+  assert.deepEqual(last.map((r) => r.status).sort(), [201, 400]);
+  assert.equal(last.find((r) => r.status === 201).body.photosFull, true);
+  assert.match(last.find((r) => r.status === 400).body.error, /limit of 500 photos/);
+  assert.equal(await full(ann.agent, ann.user.id), true);
+  assert.equal(await full(ann.agent, leo), true);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(fs.readdirSync(photosDir).length, 2);
+
+  // Bob has his own 500, and isn't told about Ann's.
+  assert.equal((await upload(bob.agent, '/api/squares/0/photos')).status, 201);
+  assert.equal(await full(bob.agent, ann.user.id), undefined);
+
+  // Removing a photo from either card makes room again.
+  const [id] = await photosAt(ann.agent, leo, 5);
+  assert.equal((await ann.agent.delete(`/api/photos/${id}`).send({})).body.photosFull, false);
+  assert.equal((await upload(ann.agent, '/api/squares/0/photos')).status, 201);
 });

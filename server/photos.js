@@ -18,6 +18,9 @@ const { makeLimiter } = require('./limits');
 
 const MAX_PER_GOAL = 400;
 const MAX_PER_CARD_PER_DAY = 400;
+// For each login: their own card plus the family cards they run. The page says nothing about this
+// limit until someone reaches it.
+const MAX_PER_LOGIN = 500;
 // The browser shrinks photos to at most 1600px before sending (usually 200-600 KB).
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_PREVIEW_BYTES = 500 * 1024; // usually 20-40 KB
@@ -46,6 +49,16 @@ function ensureSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS photos_square ON photos(square_id);
   `);
+}
+
+// Whether the person who runs cardId's card has all the photos they can have.
+function photosFull(db, cardId) {
+  ensureSchema(db);
+  const { n } = db.prepare(
+    `SELECT COUNT(*) AS n FROM photos p JOIN squares s ON s.id = p.square_id JOIN users u ON u.id = s.user_id
+     WHERE COALESCE(u.managed_by, u.id) = (SELECT COALESCE(managed_by, id) FROM users WHERE id = ?)`
+  ).get(cardId);
+  return n >= MAX_PER_LOGIN;
 }
 
 // Adds photos: [ids] to each square of userId's card. Private goals show no photos to
@@ -103,6 +116,7 @@ function photoRoutes({ db, rateLimits, photoStore: store }) {
   const photoIds = (squareId) => db.prepare('SELECT id FROM photos WHERE square_id = ? ORDER BY id').all(squareId).map((r) => r.id);
 
   const limitError = (squareId, cardId) => {
+    if (photosFull(db, cardId)) return { status: 400, message: `You’ve reached the limit of ${MAX_PER_LOGIN} photos. Remove some to add more.`, photosFull: true };
     if (photoIds(squareId).length >= MAX_PER_GOAL) return { status: 400, message: `A goal can have up to ${MAX_PER_GOAL} photos. Remove one to add another.` };
     const today = db.prepare(
       `SELECT COUNT(*) AS n FROM photos p JOIN squares s ON s.id = p.square_id WHERE s.user_id = ? AND p.created_at > ?`
@@ -137,7 +151,7 @@ function photoRoutes({ db, rateLimits, photoStore: store }) {
       const preview = previewBytes ? stripJpegMetadata(req.body.subarray(split)) : null;
       if (!jpeg || (previewBytes && !preview)) return res.status(400).json({ error: 'That doesn’t look like a photo. Please try another.' });
       const full = limitError(sq.id, cardId);
-      if (full) return res.status(full.status).json({ error: full.message });
+      if (full) return res.status(full.status).json({ error: full.message, photosFull: full.photosFull });
 
       const name = crypto.randomBytes(16).toString('hex') + '.jpg';
       const files = [name, previewName(name)];
@@ -150,14 +164,14 @@ function photoRoutes({ db, rateLimits, photoStore: store }) {
         const error = limitError(sq.id, cardId);
         if (error) {
           removeFiles(store, files);
-          return res.status(error.status).json({ error: error.message });
+          return res.status(error.status).json({ error: error.message, photosFull: error.photosFull });
         }
         db.prepare('INSERT INTO photos (square_id, file, created_at) VALUES (?, ?, ?)').run(sq.id, name, Date.now());
       } catch (e) {
         removeFiles(store, files);
         throw e;
       }
-      res.status(201).json({ photos: photoIds(sq.id) });
+      res.status(201).json({ photos: photoIds(sq.id), photosFull: photosFull(db, cardId) });
     });
 
   // View a photo: anyone signed in, except photos on a private goal (owner only).
@@ -181,7 +195,7 @@ function photoRoutes({ db, rateLimits, photoStore: store }) {
     if (!canEdit(db, req.user.id, p.user_id)) return res.status(403).json({ error: "You can't remove someone else's photo." });
     db.prepare('DELETE FROM photos WHERE id = ?').run(p.id);
     removeFiles(store, [p.file, previewName(p.file)]);
-    res.json({ photos: photoIds(p.square_id) });
+    res.json({ photos: photoIds(p.square_id), photosFull: photosFull(db, p.user_id) });
   });
 
   router.use((err, req, res, next) => {
@@ -203,4 +217,4 @@ function sweepOrphans(db, photosDir) {
   }
 }
 
-module.exports = { photoRoutes, attachPhotos, movePhotos, cardPhotoFiles, removeFiles, stripJpegMetadata, MAX_PER_GOAL };
+module.exports = { photoRoutes, attachPhotos, movePhotos, photosFull, cardPhotoFiles, removeFiles, stripJpegMetadata, MAX_PER_GOAL, MAX_PER_LOGIN };

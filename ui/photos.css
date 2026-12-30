@@ -29,6 +29,7 @@
 .photo-all { margin: 0 0 12px; }
 
 .photo-count { margin: -2px 0 0; font-size: 13px; }
+.photo-full { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--navy); }
 
 /* "Add photo" tile: the next square in the photo grid */
 .photo-add {

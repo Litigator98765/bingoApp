@@ -2,7 +2,7 @@ const express = require('express');
 const requireUser = require('../requireUser');
 const { getSquares, canEdit, YEAR, FREE_POSITION } = require('../db');
 const { computeStats } = require('../bingo');
-const { attachPhotos, movePhotos } = require('../photos');
+const { attachPhotos, movePhotos, photosFull } = require('../photos');
 
 const MAX_TARGET = 1000;
 // Shuffling stops once the year starts: noon UTC on Jan 1 is just after midnight Jan 1 in every time zone.
@@ -27,7 +27,7 @@ module.exports = function cardRoutes({ db, now = () => Date.now() }) {
     }
     squares = attachPhotos(db, userId, squares, editable);
     return { userId: user.id, displayName: user.display_name, year: YEAR, freePosition: FREE_POSITION,
-      editable, managed: user.managed_by != null, squares, stats: computeStats(squares) };
+      editable, managed: user.managed_by != null, ...(editable && { photosFull: photosFull(db, userId) }), squares, stats: computeStats(squares) };
   }
 
   // Which card a write goes to: /cards/:userId/... (yours or a profile you manage), or /squares/... = yours.

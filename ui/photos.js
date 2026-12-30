@@ -5,9 +5,16 @@
 
 const PHOTO_MAX_SIDE = 1600;
 const PHOTO_MAX_PER_GOAL = 400; // same as MAX_PER_GOAL in server/photos.js
+const PHOTO_MAX_PER_LOGIN = 500; // same as MAX_PER_LOGIN in server/photos.js; only mentioned once reached
 const PHOTO_PREVIEW_SIDE = 360; // the preview's shorter side: sharp in a grid tile on a phone
 const PHOTO_ROOMY_UP_TO = 10; // goals with more photos than this get smaller tiles
 const PHOTO_COLLAPSED_TILES = 24; // tiles shown before "Show all": 6 rows of 4
+
+// Whether you've reached PHOTO_MAX_PER_LOGIN, as of the server's latest answer.
+let photosFull = false;
+function notePhotosFull(data) {
+  if (typeof data.photosFull === 'boolean') photosFull = data.photosFull;
+}
 
 // The small camera in a square's bottom-left corner when the goal has photos.
 function photoIcon(sq) {
@@ -55,6 +62,7 @@ async function uploadPhoto(card, sq, { full, preview }) {
     method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: new Blob([full, preview], { type: 'image/jpeg' }),
   });
   const data = await res.json().catch(() => ({}));
+  notePhotosFull(data);
   if (!res.ok) throw new Error(data.error || 'The photo didn’t upload. Please try again.');
   return data.photos;
 }
@@ -114,8 +122,11 @@ async function addPhotos(card, sq, files, pickedCount, view) {
   let message = '';
   if (added < files.length) message = files.length > 1 ? `Added ${added} of ${files.length} photos. ${failure}` : failure;
   else if (pickedCount > files.length) message = `A goal can have up to ${PHOTO_MAX_PER_GOAL} photos, so only the first ${added} were added.`;
-  job.view.finished(message);
-  toast(message || (added > 1 ? 'Photos added' : 'Photo added'));
+  // At the limit the sheet already says so under the photos; don't repeat it there.
+  job.view.finished(photosFull ? message.replace(failure, '').trim() : message);
+  // Problems are shown in the goal's sheet; pop them up only if that isn't on screen.
+  if (!message) toast(added > 1 ? 'Photos added' : 'Photo added');
+  else if (!job.view.onScreen()) toast(message);
 }
 
 // The photos part of a goal sheet. editable: the card's owner (add/remove).
@@ -155,7 +166,7 @@ function photoSection(sq, card, { editable = false, onChange } = {}) {
   const update = (next) => { ids = next; sq.photos = next; draw(); if (onChange) onChange(next); };
   const draw = () => {
     const many = ids.length > PHOTO_ROOMY_UP_TO;
-    const canAdd = editable && ids.length < PHOTO_MAX_PER_GOAL;
+    const canAdd = editable && !photosFull && ids.length < PHOTO_MAX_PER_GOAL;
     const room = PHOTO_COLLAPSED_TILES - (canAdd ? 1 : 0);
     const collapsed = many && !showAll && ids.length > room;
     const photos = (collapsed ? ids.slice(0, room) : ids).map((id, n) => tileFor(id, n));
@@ -163,7 +174,8 @@ function photoSection(sq, card, { editable = false, onChange } = {}) {
     box.replaceChildren(...present([
       photos.length || add ? h(many ? 'div.photo-grid.many' : 'div.photo-grid', ...(many ? [add, ...photos] : [...photos, add])) : null,
       collapsed ? h('button.btn.secondary.photo-all', { type: 'button', onclick: () => { showAll = true; draw(); } }, `Show all ${ids.length} photos`) : null,
-      editable ? h('p.hint.photo-count', ids.length ? `${ids.length} of ${PHOTO_MAX_PER_GOAL}` : 'Show how it’s going') : null,
+      editable && (ids.length || !photosFull) ? h('p.hint.photo-count', ids.length ? `${ids.length} of ${PHOTO_MAX_PER_GOAL}` : 'Show how it’s going') : null,
+      editable && photosFull ? h('p.hint.photo-full', `You’ve reached the limit of ${PHOTO_MAX_PER_LOGIN} photos. Remove some to add more.`) : null,
       editable ? error : null,
     ]));
   };
@@ -171,6 +183,7 @@ function photoSection(sq, card, { editable = false, onChange } = {}) {
   const key = uploadKey(card, sq);
   const view = {
     added: update,
+    onScreen: () => box.isConnected && !document.getElementById('sheet').hidden,
     progress(job) {
       addTile.disabled = true;
       addLabel.textContent = job.total > 1 ? `Uploading ${job.tried + 1} of ${job.total}…` : 'Uploading…';
@@ -179,6 +192,7 @@ function photoSection(sq, card, { editable = false, onChange } = {}) {
       addTile.disabled = false;
       addLabel.textContent = 'Add photo';
       error.textContent = message;
+      draw();
     },
   };
   // Reopened while photos are still being added: show that upload's progress here.

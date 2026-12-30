@@ -45,6 +45,7 @@ async function api(path, body, method) {
     if (!location.hash.startsWith('#/login')) location.hash = '#/login';
   }
   if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  notePhotosFull(data.card || data);
   return data;
 }
 
