@@ -12,8 +12,9 @@ Live at **https://bingo-goals.com**. Everything is in one AWS account (ID kept i
 | Static IP | `bingo-ip` (address in `DEPLOY.local.md`) | free while attached |
 | Firewall | ports 22, 80, 443 | free |
 | Email (SES) | domain identity `bingo-goals.com` (DKIM verified), sends from `noreply@bingo-goals.com` | ~$0.10 / 1,000 emails |
-| App AWS user (IAM) | `bingo-app`, inline policy `bingo-app-minimal`: `ses:SendEmail` from `noreply@bingo-goals.com` only, `s3:PutObject` to the backup bucket only | free |
+| App AWS user (IAM) | `bingo-app`, inline policy `bingo-app-minimal`: `ses:SendEmail` from `noreply@bingo-goals.com` only, `s3:PutObject` to the backup bucket only; inline policy `bingo-app-photos`: read, add and delete files in the photos bucket only | free |
 | Billing alert (Budgets) | `bingo-monthly-15`: emails when actual charges pass $12 or the month is forecast to pass $15 | free |
+| Goal photos (S3) | `<photos-bucket>`, private, encrypted; grows as needed. Versioned, so a deleted photo can be recovered for 30 days | ~$0.023/GB/month |
 | Backups (S3) | `<backup-bucket>`, private, objects expire after 90 days | cents/month |
 
 ## On the server
@@ -22,7 +23,7 @@ Live at **https://bingo-goals.com**. Everything is in one AWS account (ID kept i
 |---|---|
 | `/opt/bingo` | app code (owned by system user `bingo`) |
 | `/var/lib/bingo/bingo.db` | the database |
-| `/etc/bingo.env` | settings and secrets (root-only, `600`): session secret, SES sender, `bingo-app` access key, bucket |
+| `/etc/bingo.env` | settings and secrets (root-only, `600`): session secret, SES sender, `bingo-app` access key, backup and photos buckets |
 | `/etc/systemd/system/bingo.service` | runs the app on `127.0.0.1:3000` |
 | `/etc/caddy/Caddyfile` | HTTPS (Let's Encrypt, auto-renews) → app |
 | `/usr/local/bin/bingo-backup` + `/etc/cron.d/bingo-backup` | nightly backup to S3 at 03:15 UTC |
@@ -47,7 +48,8 @@ SES starts in "sandbox" mode, where it only sends to addresses verified in SES. 
 
 ## Abuse limits (in the app)
 
-- Every API call: 300 per 5 minutes per IP
+- Every API call: 300 per 5 minutes per IP (viewing and adding photos are counted separately)
+- Photos: 400 per goal, 400 per card per day; 500 uploads per hour and 4,000 views per 5 minutes per IP
 - Sign up, sign in, reset password: 20 per 15 minutes per IP; forgot password: 5 per 15 minutes per IP
 - Joining a group: 10 tries per 15 minutes per IP, so invite codes can't be guessed
 - Reset emails: 5 per account per hour and 100 per day for the whole site (override with `RESETS_PER_ACCOUNT_PER_HOUR` / `RESETS_PER_DAY` in `/etc/bingo.env`)
@@ -66,6 +68,12 @@ sudo /usr/local/bin/bingo-backup  # run a backup now
 ```bash
 aws s3 ls s3://<backup-bucket>/
 ```
+
+## Goal photos
+
+Photos are in the photos bucket (`PHOTOS_BUCKET` in `/etc/bingo.env`), not on the server's disk, so storage never fills up. They aren't part of the nightly backup: S3 keeps several copies itself, and versioning keeps deleted photos for 30 days. Each photo has a preview beside it, `<name>.small.jpg`, which the photo grid shows; tapping it opens the full photo. Photos added before Dec 30, 2026 have no preview, so the grid shows the full photo.
+
+Without `PHOTOS_BUCKET` the app keeps photos in a `photos` folder next to the database, which is what local development uses.
 
 ## Database changes
 

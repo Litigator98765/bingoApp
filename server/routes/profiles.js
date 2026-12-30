@@ -3,6 +3,7 @@
 const express = require('express');
 const requireUser = require('../requireUser');
 const { createCard, syncManagedMemberships } = require('../db');
+const { cardPhotoFiles, removeFiles } = require('../photos');
 
 const MAX_PROFILES = 10;
 
@@ -12,7 +13,7 @@ function listProfiles(db, userId) {
     .all(userId);
 }
 
-function profileRoutes({ db }) {
+function profileRoutes({ db, photoStore }) {
   const router = express.Router();
   router.use('/profiles', requireUser);
 
@@ -65,7 +66,9 @@ function profileRoutes({ db }) {
   router.delete('/profiles/:id', (req, res) => {
     const id = ownProfile(req, res);
     if (id === null) return;
-    db.prepare('DELETE FROM users WHERE id = ?').run(id); // cascades to squares and memberships
+    const files = cardPhotoFiles(db, id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(id); // cascades to squares, photos and memberships
+    removeFiles(photoStore, files);
     res.json({ profiles: listProfiles(db, req.user.id) });
   });
 

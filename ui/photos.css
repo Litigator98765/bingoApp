@@ -21,6 +21,13 @@
   position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border: 0; border-radius: 50%;
   background: rgba(15,20,30,.6); color: #fff; font-size: 20px; line-height: 1; cursor: pointer;
 }
+/* Goals with lots of photos: smaller tiles, four across */
+.photo-grid.many { grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.photo-grid.many .thumb, .photo-grid.many .photo-add { border-radius: 8px; }
+.photo-grid.many .thumb-remove { top: 2px; right: 2px; width: 26px; height: 26px; font-size: 17px; }
+.photo-grid.many .photo-add { font-size: 12px; gap: 4px; }
+.photo-all { margin: 0 0 12px; }
+
 .photo-count { margin: -2px 0 0; font-size: 13px; }
 
 /* "Add photo" tile: the next square in the photo grid */

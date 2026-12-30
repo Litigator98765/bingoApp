@@ -78,7 +78,10 @@ function enterPage() {
   nextScroll = scrollSpots.get(pageKey) || 0;
 }
 
+let shownCard = null; // the editable card on screen, if any
+
 function render(...nodes) {
+  shownCard = null;
   app.replaceChildren(...present(nodes));
   window.scrollTo(0, nextScroll);
   nextScroll = 0;
@@ -298,12 +301,24 @@ function drawMyCard(card, previous) {
       h('span', h('i', { style: 'background:var(--gold-soft)' }), 'In progress'),
       h('span', h('i', { style: 'border:2px solid var(--gold)' }), 'Bingo line'))
   );
+  shownCard = card;
   if (previous && card.stats.bingos > previous.stats.bingos) toast('🎉 BINGO! 🎉', true);
+}
+
+// Photos were added to or removed from a goal. Uploads carry on while you use the rest of the app,
+// so this only touches the card on screen, and only redraws it when the square's photo icon changes.
+function photosChanged(card, position, ids) {
+  if (!shownCard || shownCard.userId !== card.userId) return;
+  const sq = shownCard.squares.find((s) => s.position === position);
+  const iconChanged = !(sq.photos || []).length !== !ids.length;
+  sq.photos = ids;
+  if (iconChanged) { nextScroll = window.scrollY; drawMyCard(shownCard); }
 }
 
 function shuffleButton(card, goalsSet) {
   return h('button.btn.secondary.small.shuffle', { type: 'button', onclick: async (e) => {
     if (goalsSet < 2) { toast('Add at least 2 goals, then you can randomize them.'); return; }
+    if (photosUploading(card)) { toast('Your photos are still uploading. Randomize when they’re done.'); return; }
     if (card.stats.completed > 0 && !confirm('Shuffle the goals into new squares? Progress stays with each goal, but your bingo lines may change.')) return;
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -392,7 +407,7 @@ function openSquareSheet(sq, card) {
     sq.text ? h('div.goal-text', sq.text) : h('h3', 'Add a goal'),
     sq.private && sq.text ? h('p.hint', { style: 'margin-top:-8px' }, 'Private: only you can see what this says') : null,
     progressPart,
-    sq.text ? photoSection(sq, card, { editable: true, onChange: () => drawMyCard(card) }) : null,
+    sq.text ? photoSection(sq, card, { editable: true, onChange: (ids) => photosChanged(card, sq.position, ids) }) : null,
     sq.text ? h('div.divider') : null,
     sq.text ? h('details', h('summary', { style: 'min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer' }, 'Edit goal'), editForm) : editForm
   );
